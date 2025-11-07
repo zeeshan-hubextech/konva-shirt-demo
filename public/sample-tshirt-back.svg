@@ -1,0 +1,28 @@
+<svg width="400" height="500" viewBox="0 0 400 500" xmlns="http://www.w3.org/2000/svg">
+  <!-- Simple T-Shirt Back View -->
+  
+  <!-- Body (back) -->
+  <path id="body-back" data-name="T-Shirt Body Back"
+    d="M 100 110 Q 120 100 150 100 L 250 100 Q 280 100 300 110 L 300 400 Q 280 420 250 420 L 150 420 Q 120 420 100 400 Z"
+    fill="#ffffff" stroke="#333" stroke-width="2"/>
+  
+  <!-- Left Sleeve (back) -->
+  <path id="left-sleeve-back" data-name="Left Sleeve Back"
+    d="M 100 110 Q 70 130 60 170 L 60 210 Q 80 220 100 210 L 100 170 Z"
+    fill="#ffffff" stroke="#333" stroke-width="2"/>
+  
+  <!-- Right Sleeve (back) -->
+  <path id="right-sleeve-back" data-name="Right Sleeve Back"
+    d="M 300 110 Q 330 130 340 170 L 340 210 Q 320 220 300 210 L 300 170 Z"
+    fill="#ffffff" stroke="#333" stroke-width="2"/>
+
+  <!-- Back Yoke seam (subtle) -->
+  <path id="yoke-seam" data-name="Back Yoke" d="M130 130 C 170 120 230 120 270 130"
+    fill="none" stroke="#e6e6e6" stroke-width="3" stroke-linecap="round" opacity="0.9" />
+
+  <!-- Center vertical seam (subtle) -->
+  <line id="center-seam" data-name="Center Seam" x1="200" y1="130" x2="200" y2="380" stroke="#e9e9e9" stroke-width="1" stroke-dasharray="4 4" opacity="0.7" />
+
+  <!-- Small hem detail -->
+  <path id="hem-line" data-name="Hem" d="M140 415 Q 200 428 260 415" fill="none" stroke="#e6e6e6" stroke-width="1" opacity="0.8" />
+</svg>
