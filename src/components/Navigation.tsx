@@ -14,10 +14,20 @@ const Navigation = () => {
           <Link
             to="/svg-designer"
             className={`nav-link ${
-              location.pathname === "/svg-designer" ? "active" : ""
+              location.pathname === "/svg-designer" || location.pathname === "/"
+                ? "active"
+                : ""
             }`}
           >
             SVG Designer
+          </Link>
+          <Link
+            to="/konva-designer"
+            className={`nav-link ${
+              location.pathname === "/konva-designer" ? "active" : ""
+            }`}
+          >
+            Konva Designer
           </Link>
         </div>
       </div>

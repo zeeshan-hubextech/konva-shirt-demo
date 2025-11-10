@@ -2,6 +2,7 @@ import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
 import "./App.css";
 import Navigation from "./components/Navigation";
 import SvgCustomizer from "./components/SvgCustomizer";
+import KonvaSvgCustomizer from "./components/KonvaSvgCustomizer";
 
 function App() {
   return (
@@ -30,6 +31,18 @@ function App() {
                   Upload your own SVG file and customize its colors
                 </p>
                 <SvgCustomizer />
+              </>
+            }
+          />
+          <Route
+            path="/konva-designer"
+            element={
+              <>
+                <h1>Konva SVG Designer</h1>
+                <p className="page-description">
+                  Canvas-based SVG customizer using Konva.js and React Konva
+                </p>
+                <KonvaSvgCustomizer />
               </>
             }
           />
