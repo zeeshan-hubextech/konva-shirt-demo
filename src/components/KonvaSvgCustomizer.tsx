@@ -98,6 +98,17 @@ const KonvaSvgCustomizer = () => {
     reader.readAsText(file);
   };
 
+  // Helper function to scale SVG path data
+  const scalePathData = (pathData: string, scale: number): string => {
+    if (scale === 1) return pathData;
+
+    // Scale path data by modifying coordinates
+    return pathData.replace(/([+-]?\d*\.?\d+)/g, (match) => {
+      const num = parseFloat(match);
+      return (num * scale).toString();
+    });
+  };
+
   const parseSvg = (svgString: string) => {
     const parser = new DOMParser();
     const svgDoc = parser.parseFromString(svgString, "image/svg+xml");
@@ -109,15 +120,28 @@ const KonvaSvgCustomizer = () => {
     }
 
     // Get SVG viewBox or width/height
+    let svgWidth = 400;
+    let svgHeight = 500;
+
     const viewBox = svgElement.getAttribute("viewBox");
     if (viewBox) {
       const [, , width, height] = viewBox.split(" ").map(Number);
-      setStageSize({ width, height });
+      svgWidth = width;
+      svgHeight = height;
     } else {
-      const width = parseFloat(svgElement.getAttribute("width") || "400");
-      const height = parseFloat(svgElement.getAttribute("height") || "500");
-      setStageSize({ width, height });
+      svgWidth = parseFloat(svgElement.getAttribute("width") || "400");
+      svgHeight = parseFloat(svgElement.getAttribute("height") || "500");
     }
+
+    // Calculate scale to fit within a reasonable container (max 600x600)
+    const maxWidth = 600;
+    const maxHeight = 600;
+    const scale = Math.min(maxWidth / svgWidth, maxHeight / svgHeight, 1);
+
+    setStageSize({
+      width: svgWidth * scale,
+      height: svgHeight * scale,
+    });
 
     const colorableElements = svgElement.querySelectorAll(
       "path, circle, rect, polygon, ellipse, line"
@@ -176,29 +200,30 @@ const KonvaSvgCustomizer = () => {
         mappedId,
       };
 
-      // Parse different SVG elements
+      // Parse different SVG elements with scaling
       if (el.tagName === "path") {
-        part.pathData = el.getAttribute("d") || "";
+        const originalPath = el.getAttribute("d") || "";
+        part.pathData = scalePathData(originalPath, scale);
       } else if (el.tagName === "circle") {
-        part.cx = parseFloat(el.getAttribute("cx") || "0");
-        part.cy = parseFloat(el.getAttribute("cy") || "0");
-        part.radius = parseFloat(el.getAttribute("r") || "0");
+        part.cx = parseFloat(el.getAttribute("cx") || "0") * scale;
+        part.cy = parseFloat(el.getAttribute("cy") || "0") * scale;
+        part.radius = parseFloat(el.getAttribute("r") || "0") * scale;
       } else if (el.tagName === "rect") {
-        part.x = parseFloat(el.getAttribute("x") || "0");
-        part.y = parseFloat(el.getAttribute("y") || "0");
-        part.width = parseFloat(el.getAttribute("width") || "0");
-        part.height = parseFloat(el.getAttribute("height") || "0");
+        part.x = parseFloat(el.getAttribute("x") || "0") * scale;
+        part.y = parseFloat(el.getAttribute("y") || "0") * scale;
+        part.width = parseFloat(el.getAttribute("width") || "0") * scale;
+        part.height = parseFloat(el.getAttribute("height") || "0") * scale;
       } else if (el.tagName === "ellipse") {
-        part.cx = parseFloat(el.getAttribute("cx") || "0");
-        part.cy = parseFloat(el.getAttribute("cy") || "0");
-        part.rx = parseFloat(el.getAttribute("rx") || "0");
-        part.ry = parseFloat(el.getAttribute("ry") || "0");
+        part.cx = parseFloat(el.getAttribute("cx") || "0") * scale;
+        part.cy = parseFloat(el.getAttribute("cy") || "0") * scale;
+        part.rx = parseFloat(el.getAttribute("rx") || "0") * scale;
+        part.ry = parseFloat(el.getAttribute("ry") || "0") * scale;
       } else if (el.tagName === "line") {
         part.points = [
-          parseFloat(el.getAttribute("x1") || "0"),
-          parseFloat(el.getAttribute("y1") || "0"),
-          parseFloat(el.getAttribute("x2") || "0"),
-          parseFloat(el.getAttribute("y2") || "0"),
+          parseFloat(el.getAttribute("x1") || "0") * scale,
+          parseFloat(el.getAttribute("y1") || "0") * scale,
+          parseFloat(el.getAttribute("x2") || "0") * scale,
+          parseFloat(el.getAttribute("y2") || "0") * scale,
         ];
       }
 
@@ -220,7 +245,7 @@ const KonvaSvgCustomizer = () => {
     if (currentSvg) {
       parseSvg(currentSvg);
     }
-  }, [currentView, frontSvgContent, backSvgContent]);
+  }, [currentView, frontSvgContent, backSvgContent, colorState]);
 
   const handlePartClick = (partId: string) => {
     setSelectedPartId(partId);
@@ -296,7 +321,7 @@ const KonvaSvgCustomizer = () => {
       key: part.id,
       fill: part.color,
       stroke: isSelected ? "#3b82f6" : "#333",
-      strokeWidth: isSelected ? 3 : 2,
+      strokeWidth: isSelected ? 3 : 1,
       shadowBlur: isSelected ? 10 : 0,
       shadowColor: isSelected ? "#3b82f6" : "transparent",
       onClick: () => handlePartClick(part.id),
@@ -313,7 +338,9 @@ const KonvaSvgCustomizer = () => {
 
     switch (part.type) {
       case "path":
-        return <Path {...commonProps} data={part.pathData} />;
+        return (
+          <Path {...commonProps} data={part.pathData} scaleX={1} scaleY={1} />
+        );
       case "circle":
         return (
           <Circle

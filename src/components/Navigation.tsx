@@ -29,6 +29,14 @@ const Navigation = () => {
           >
             Konva Designer
           </Link>
+          <Link
+            to="/product-builder"
+            className={`nav-link ${
+              location.pathname === "/product-builder" ? "active" : ""
+            }`}
+          >
+            Product Builder
+          </Link>
         </div>
       </div>
     </nav>

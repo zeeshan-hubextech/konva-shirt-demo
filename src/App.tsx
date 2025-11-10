@@ -3,6 +3,7 @@ import "./App.css";
 import Navigation from "./components/Navigation";
 import SvgCustomizer from "./components/SvgCustomizer";
 import KonvaSvgCustomizer from "./components/KonvaSvgCustomizer";
+import ProductBuilder from "./components/ProductBuilder";
 
 function App() {
   return (
@@ -43,6 +44,19 @@ function App() {
                   Canvas-based SVG customizer using Konva.js and React Konva
                 </p>
                 <KonvaSvgCustomizer />
+              </>
+            }
+          />
+          <Route
+            path="/product-builder"
+            element={
+              <>
+                <h1>🎨 Professional Product Builder</h1>
+                <p className="page-description">
+                  Build and customize products from individual parts - Choose
+                  between Shirt, Shoe, and more!
+                </p>
+                <ProductBuilder />
               </>
             }
           />

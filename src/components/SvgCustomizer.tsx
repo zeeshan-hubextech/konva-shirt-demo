@@ -100,11 +100,26 @@ const SvgCustomizer = () => {
       return;
     }
 
-    // Make SVG responsive
+    // Ensure viewBox is set for proper scaling
+    if (!svgElement.getAttribute("viewBox")) {
+      const width = svgElement.getAttribute("width") || "800";
+      const height = svgElement.getAttribute("height") || "800";
+      const numWidth = parseFloat(width.toString());
+      const numHeight = parseFloat(height.toString());
+      svgElement.setAttribute("viewBox", `0 0 ${numWidth} ${numHeight}`);
+    }
+
+    // Remove fixed width/height attributes to make it responsive
+    svgElement.removeAttribute("width");
+    svgElement.removeAttribute("height");
+
+    // Make SVG responsive and contained
     svgElement.style.width = "100%";
-    svgElement.style.height = "auto";
+    svgElement.style.height = "100%";
     svgElement.style.maxWidth = "100%";
+    svgElement.style.maxHeight = "100%";
     svgElement.style.display = "block";
+    svgElement.style.objectFit = "contain";
 
     // Find all colorable elements (paths, circles, rects, polygons, etc.)
     const colorableElements = svgElement.querySelectorAll(
