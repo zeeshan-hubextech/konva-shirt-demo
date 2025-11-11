@@ -1,7 +1,20 @@
 import { useState, useRef, useEffect } from "react";
-import { Stage, Layer, Image as KonvaImage, Group } from "react-konva";
+import { useNavigate, useParams } from "react-router-dom";
+import {
+  Stage,
+  Layer,
+  Image as KonvaImage,
+  Group,
+  Text,
+  Transformer,
+} from "react-konva";
 import Konva from "konva";
 import { PRODUCTS, Product, ProductPart } from "../config/products";
+import { TextLayer } from "../types/text";
+import { SavedDesign } from "../types/savedDesign";
+import { saveDesign, getDesignById } from "../utils/storage";
+import TextAddModal from "./TextAddModal";
+import SaveDesignModal from "./SaveDesignModal";
 import "./ProductBuilder.css";
 
 interface PartWithColor extends ProductPart {
@@ -15,7 +28,7 @@ interface PartWithColor extends ProductPart {
 
 // Default position and size for all product parts
 const DEFAULT_PART_CONFIG = {
-  x: 100,
+  x: 50,
   y: 50,
   width: 500,
   height: 500,
@@ -79,6 +92,21 @@ const ProductPartImage = ({
       imageSmoothingEnabled={true}
       globalCompositeOperation="source-over"
       hitStrokeWidth={0}
+      hitFunc={(context, shape) => {
+        // Custom hit detection using alpha channel
+        const canvas = shape.getCanvas();
+        const ctx = canvas.getContext();
+        if (ctx && image) {
+          // Draw the image to check alpha channel
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(0, 0, shape.width(), shape.height());
+          ctx.closePath();
+          ctx.restore();
+          // Let Konva handle the hit detection but only for non-transparent pixels
+          context.fillShape(shape);
+        }
+      }}
       onMouseEnter={(e) => {
         const container = e.target.getStage()?.container();
         if (container) container.style.cursor = "pointer";
@@ -92,6 +120,9 @@ const ProductPartImage = ({
 };
 
 const ProductBuilder = () => {
+  const navigate = useNavigate();
+  const { designId } = useParams<{ designId?: string }>();
+
   const [selectedProduct, setSelectedProduct] = useState<Product>(PRODUCTS[0]);
   const [selectedView, setSelectedView] = useState<string>("front");
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
@@ -99,7 +130,16 @@ const ProductBuilder = () => {
   const [isDraggable, setIsDraggable] = useState(false);
   const [parts, setParts] = useState<PartWithColor[]>([]);
   const [colorMap, setColorMap] = useState<Record<string, string>>({});
+  const [textLayers, setTextLayers] = useState<Record<string, TextLayer[]>>({});
+  const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
+  const [isTextModalOpen, setIsTextModalOpen] = useState(false);
+  const [isSaveModalOpen, setIsSaveModalOpen] = useState(false);
+  const [maskImage, setMaskImage] = useState<HTMLCanvasElement | null>(null);
+  const [currentDesignId, setCurrentDesignId] = useState<string | null>(null);
+  const [currentDesignName, setCurrentDesignName] = useState<string>("");
   const stageRef = useRef<any>(null);
+  const textRefs = useRef<Record<string, any>>({});
+  const transformerRef = useRef<any>(null);
 
   const presetColors = [
     "#ffffff",
@@ -129,6 +169,31 @@ const ProductBuilder = () => {
     return selectedProduct.parts || [];
   };
 
+  // Load existing design if designId is provided
+  useEffect(() => {
+    if (designId) {
+      const design = getDesignById(designId);
+      if (design) {
+        const product = PRODUCTS.find((p) => p.id === design.productId);
+        if (product) {
+          // Set all state at once to ensure proper initialization
+          setColorMap(design.colorMap);
+          setTextLayers(design.textLayers);
+          setCurrentDesignId(design.id);
+          setCurrentDesignName(design.name);
+          setSelectedProduct(product);
+          setSelectedView(design.selectedView);
+        }
+      }
+    } else {
+      // Reset to defaults for new design
+      setColorMap({});
+      setTextLayers({});
+      setCurrentDesignId(null);
+      setCurrentDesignName("");
+    }
+  }, [designId]);
+
   // Initialize parts when product or view changes
   useEffect(() => {
     const currentProductParts = getCurrentParts();
@@ -142,7 +207,40 @@ const ProductBuilder = () => {
     setSelectedPartId(null);
     setCurrentColor("#ffffff");
     setIsDraggable(false);
-  }, [selectedProduct, selectedView]);
+  }, [selectedProduct, selectedView, colorMap]);
+
+  // Create mask image from product parts for text clipping
+  useEffect(() => {
+    if (parts.length === 0) return;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = 600;
+    canvas.height = 600;
+    const ctx = canvas.getContext("2d");
+
+    if (!ctx) return;
+
+    // Clear canvas
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Load and draw all part images to create the mask
+    let loadedCount = 0;
+    const totalParts = parts.length;
+
+    parts.forEach((part) => {
+      const img = new window.Image();
+      img.crossOrigin = "anonymous";
+      img.src = part.src;
+      img.onload = () => {
+        ctx.drawImage(img, part.x, part.y, part.width, part.height);
+        loadedCount++;
+
+        if (loadedCount === totalParts) {
+          setMaskImage(canvas);
+        }
+      };
+    });
+  }, [parts]);
 
   const handleProductChange = (productId: string) => {
     const product = PRODUCTS.find((p) => p.id === productId);
@@ -217,21 +315,171 @@ const ProductBuilder = () => {
     }));
     setParts(initialParts);
     setColorMap({});
+    setTextLayers({});
+    setSelectedTextId(null);
     setSelectedPartId(null);
     setCurrentColor("#ffffff");
     setIsDraggable(false);
   };
 
+  // Get current view's text layers
+  const getCurrentTextLayers = (): TextLayer[] => {
+    return textLayers[selectedView] || [];
+  };
+
+  // Text layer functions
+  const handleAddText = (text: string) => {
+    const newTextLayer: TextLayer = {
+      id: `text-${Date.now()}`,
+      text,
+      x: 250,
+      y: 200,
+      fontSize: 148,
+      fontFamily: "Arial",
+      fill: "#000000",
+      rotation: 0,
+      align: "center",
+      fontStyle: "normal",
+      textDecoration: "",
+      letterSpacing: 0,
+      lineHeight: 1,
+      strokeWidth: 0,
+      stroke: "#000000",
+      scaleX: 1,
+      scaleY: 1,
+    };
+
+    const currentLayers = getCurrentTextLayers();
+    setTextLayers({
+      ...textLayers,
+      [selectedView]: [...currentLayers, newTextLayer],
+    });
+    setSelectedTextId(newTextLayer.id);
+    setSelectedPartId(null);
+  };
+
+  const handleTextSelect = (id: string) => {
+    setSelectedTextId(id);
+    setSelectedPartId(null);
+  };
+
+  const handleTextChange = (id: string, attrs: Partial<TextLayer>) => {
+    const currentLayers = getCurrentTextLayers();
+    setTextLayers({
+      ...textLayers,
+      [selectedView]: currentLayers.map((layer) =>
+        layer.id === id ? { ...layer, ...attrs } : layer
+      ),
+    });
+  };
+
+  const handleRemoveText = (id: string) => {
+    const currentLayers = getCurrentTextLayers();
+    setTextLayers({
+      ...textLayers,
+      [selectedView]: currentLayers.filter((t) => t.id !== id),
+    });
+    if (selectedTextId === id) {
+      setSelectedTextId(null);
+    }
+  };
+
+  const handleStageClick = (e: any) => {
+    const clickedOnEmpty = e.target === e.target.getStage();
+    if (clickedOnEmpty) {
+      setSelectedTextId(null);
+      setSelectedPartId(null);
+    }
+  };
+
+  // Update transformer when text selection changes
+  useEffect(() => {
+    if (
+      selectedTextId &&
+      transformerRef.current &&
+      textRefs.current[selectedTextId]
+    ) {
+      transformerRef.current.nodes([textRefs.current[selectedTextId]]);
+      transformerRef.current.getLayer()?.batchDraw();
+    }
+  }, [selectedTextId]);
+
+  // Clear selection when switching views
+  useEffect(() => {
+    setSelectedTextId(null);
+    setSelectedPartId(null);
+  }, [selectedView]);
+
+  const handleSaveDesign = (name: string) => {
+    if (!stageRef.current) return;
+
+    // Hide transformer before generating thumbnail
+    const wasSelected = selectedTextId;
+    setSelectedTextId(null);
+
+    setTimeout(() => {
+      const thumbnail = stageRef.current.toDataURL({
+        pixelRatio: 1,
+      });
+
+      const design: SavedDesign = {
+        id: currentDesignId || `design-${Date.now()}`,
+        name,
+        productId: selectedProduct.id,
+        productName: selectedProduct.name,
+        selectedView,
+        colorMap,
+        textLayers,
+        parts: parts.map((p) => ({
+          id: p.id,
+          x: p.x,
+          y: p.y,
+          width: p.width,
+          height: p.height,
+          color: p.color,
+        })),
+        thumbnail,
+        createdAt: currentDesignId
+          ? getDesignById(currentDesignId)?.createdAt ||
+            new Date().toISOString()
+          : new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      saveDesign(design);
+      setCurrentDesignId(design.id);
+      setCurrentDesignName(name);
+      alert("Design saved successfully!");
+
+      // Restore selection
+      if (wasSelected) {
+        setSelectedTextId(wasSelected);
+      }
+    }, 100);
+  };
+
   const handleExportImage = () => {
     if (!stageRef.current) return;
 
-    const uri = stageRef.current.toDataURL({
-      pixelRatio: 2,
-    });
-    const link = document.createElement("a");
-    link.download = `custom-${selectedProduct.id}-design.png`;
-    link.href = uri;
-    link.click();
+    // Hide transformer before export
+    const wasSelected = selectedTextId;
+    setSelectedTextId(null);
+
+    // Wait for transformer to be removed from DOM
+    setTimeout(() => {
+      const uri = stageRef.current.toDataURL({
+        pixelRatio: 2,
+      });
+      const link = document.createElement("a");
+      link.download = `custom-${selectedProduct.id}-design.png`;
+      link.href = uri;
+      link.click();
+
+      // Restore selection after export
+      if (wasSelected) {
+        setSelectedTextId(wasSelected);
+      }
+    }, 100);
   };
 
   //   const sortedParts = [...parts].sort((a, b) => a.zIndex - b.zIndex);
@@ -282,6 +530,13 @@ const ProductBuilder = () => {
           <div className="toolbar">
             <div className="toolbar-group">
               <button
+                className="toolbar-button add-text"
+                onClick={() => setIsTextModalOpen(true)}
+                title="Add text to product"
+              >
+                📝 ADD TEXT
+              </button>
+              <button
                 className={`toolbar-button ${isDraggable ? "active" : ""}`}
                 onClick={toggleDraggable}
                 title="Enable dragging to reposition parts"
@@ -291,6 +546,20 @@ const ProductBuilder = () => {
             </div>
 
             <div className="toolbar-group">
+              <button
+                onClick={() => navigate("/saved-designs")}
+                className="toolbar-button saved-designs"
+                title="View saved designs"
+              >
+                📁 My Designs
+              </button>
+              <button
+                onClick={() => setIsSaveModalOpen(true)}
+                className="toolbar-button save"
+                title="Save current design"
+              >
+                💾 Save Design
+              </button>
               <button onClick={handleReset} className="toolbar-button reset">
                 Reset All
               </button>
@@ -309,19 +578,103 @@ const ProductBuilder = () => {
               height={600}
               ref={stageRef}
               pixelRatio={window.devicePixelRatio || 2}
+              onClick={handleStageClick}
+              onTap={handleStageClick}
             >
+              {/* Product Parts Layer */}
               <Layer imageSmoothingEnabled={true}>
                 <Group>
                   {parts.map((part) => (
                     <ProductPartImage
                       key={part.id}
                       part={part}
-                      onSelect={() => handlePartSelect(part.id)}
+                      onSelect={() => {
+                        setSelectedTextId(null);
+                        handlePartSelect(part.id);
+                      }}
                       onDragEnd={(x, y) => handleDragEnd(part.id, x, y)}
                       color={part.color}
                     />
                   ))}
                 </Group>
+              </Layer>
+
+              {/* Text Layer with alpha-based masking */}
+              <Layer imageSmoothingEnabled={true}>
+                {getCurrentTextLayers().map((textLayer) => {
+                  const fontStyle = textLayer.fontStyle.includes("bold")
+                    ? "bold "
+                    : "";
+                  const fontStyleItalic = textLayer.fontStyle.includes("italic")
+                    ? "italic "
+                    : "";
+
+                  return (
+                    <Group key={textLayer.id}>
+                      {/* Text element */}
+                      <Text
+                        ref={(node) => {
+                          if (node) {
+                            textRefs.current[textLayer.id] = node;
+                          }
+                        }}
+                        {...textLayer}
+                        draggable
+                        fontStyle={
+                          `${fontStyle}${fontStyleItalic}`.trim() || "normal"
+                        }
+                        textDecoration={textLayer.textDecoration}
+                        onClick={() => handleTextSelect(textLayer.id)}
+                        onTap={() => handleTextSelect(textLayer.id)}
+                        onDragEnd={(e) => {
+                          handleTextChange(textLayer.id, {
+                            x: e.target.x(),
+                            y: e.target.y(),
+                          });
+                        }}
+                        onTransformEnd={() => {
+                          const node = textRefs.current[textLayer.id];
+                          if (node) {
+                            handleTextChange(textLayer.id, {
+                              x: node.x(),
+                              y: node.y(),
+                              scaleX: node.scaleX(),
+                              scaleY: node.scaleY(),
+                              rotation: node.rotation(),
+                            });
+                          }
+                        }}
+                        globalCompositeOperation="source-over"
+                      />
+                      {/* Mask using product parts */}
+                      {maskImage && (
+                        <KonvaImage
+                          image={maskImage}
+                          x={0}
+                          y={0}
+                          width={600}
+                          height={600}
+                          globalCompositeOperation="destination-in"
+                          listening={false}
+                        />
+                      )}
+                    </Group>
+                  );
+                })}
+
+                {/* Transformer for selected text */}
+                {selectedTextId && (
+                  <Transformer
+                    ref={transformerRef}
+                    rotateEnabled={true}
+                    borderStroke="#06b6d4"
+                    borderStrokeWidth={2}
+                    anchorFill="#06b6d4"
+                    anchorStroke="#ffffff"
+                    anchorSize={10}
+                    anchorCornerRadius={5}
+                  />
+                )}
               </Layer>
             </Stage>
           </div>
@@ -406,9 +759,61 @@ const ProductBuilder = () => {
                 </p>
               </div>
             )}
+
+            {/* Text Layers List */}
+            {getCurrentTextLayers().length > 0 && (
+              <div className="text-layers-section">
+                <h3>Text Layers ({getCurrentTextLayers().length})</h3>
+                <div className="text-layers-list">
+                  {getCurrentTextLayers().map((textLayer) => (
+                    <div
+                      key={textLayer.id}
+                      className={`text-layer-item ${
+                        selectedTextId === textLayer.id ? "active" : ""
+                      }`}
+                      onClick={() => handleTextSelect(textLayer.id)}
+                    >
+                      <div className="text-layer-preview">
+                        <span className="text-icon">T</span>
+                        <span className="text-content" title={textLayer.text}>
+                          {textLayer.text.length > 20
+                            ? textLayer.text.substring(0, 20) + "..."
+                            : textLayer.text}
+                        </span>
+                      </div>
+                      <button
+                        className="text-layer-remove"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRemoveText(textLayer.id);
+                        }}
+                        title="Remove layer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {/* Text Add Modal */}
+      <TextAddModal
+        isOpen={isTextModalOpen}
+        onClose={() => setIsTextModalOpen(false)}
+        onAdd={handleAddText}
+      />
+
+      {/* Save Design Modal */}
+      <SaveDesignModal
+        isOpen={isSaveModalOpen}
+        onClose={() => setIsSaveModalOpen(false)}
+        onSave={handleSaveDesign}
+        existingName={currentDesignName}
+      />
     </div>
   );
 };

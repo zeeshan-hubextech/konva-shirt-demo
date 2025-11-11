@@ -4,6 +4,7 @@ import Navigation from "./components/Navigation";
 import SvgCustomizer from "./components/SvgCustomizer";
 import KonvaSvgCustomizer from "./components/KonvaSvgCustomizer";
 import ProductBuilder from "./components/ProductBuilder";
+import SavedDesigns from "./components/SavedDesigns";
 
 function App() {
   return (
@@ -60,6 +61,9 @@ function App() {
               </>
             }
           />
+          <Route path="/builder" element={<ProductBuilder />} />
+          <Route path="/builder/:designId" element={<ProductBuilder />} />
+          <Route path="/saved-designs" element={<SavedDesigns />} />
         </Routes>
       </div>
     </Router>
